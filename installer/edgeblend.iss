@@ -29,6 +29,13 @@ UninstallDisplayIcon={app}\edgeblend.exe
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+; Inno 6.7 turns RedirectionGuard on by default. It refuses paths through junctions and volume
+; mount points that a non-administrator could have made. A per-user install gains nothing from it,
+; and on a PC whose Downloads folder is on a disk mounted as a folder (C:\Arquivos) setup sometimes
+; failed at start ("Error creating log file ... mount point") and had to be run again.
+RedirectionGuard=no
+; Every run writes "Setup Log <date> #NNN.txt" in %TEMP%, so a failed install can be diagnosed.
+SetupLogging=yes
 
 [Tasks]
 Name: "autostart"; Description: "Start edgeblend automatically when I log in"
