@@ -1,6 +1,6 @@
 # Autostart
 
-Runs edgeblend at logon through a Scheduled Task, supervised by `--watchdog` (restarts after
+Runs edgeblend at logon (in the tray, panel hidden, blending started) through a Scheduled Task, supervised by `--watchdog` (restarts after
 a crash with 2 s, 4 s ... 60 s backoff; stops when the app is quit from the tray).
 
 ```powershell

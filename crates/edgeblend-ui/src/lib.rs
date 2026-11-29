@@ -23,16 +23,20 @@ use edgeblend_config::{Config, Pattern, Preview};
 use edgeblend_engine::Status;
 use edgeblend_gpu::{display, PreviewImage};
 
-pub fn run(cfg_path: PathBuf, autostart: bool) -> Result<()> {
+/// `start_hidden`: run from the tray with the panel hidden (logon autostart); the panel is
+/// shown anyway if the tray icon can't be created. `icon`: square RGBA and its size.
+pub fn run(cfg_path: PathBuf, autostart: bool, start_hidden: bool, icon: (&[u8], u32)) -> Result<()> {
     let cfg = Config::load_or_default(&cfg_path);
     let blender = Blender::new(cfg_path.clone(), cfg);
     if autostart {
         blender.start();
     }
+    let (rgba, size) = icon;
     let opts = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("edgeblend")
-            .with_inner_size([560.0, 760.0]),
+            .with_inner_size([560.0, 760.0])
+            .with_icon(egui::IconData { rgba: rgba.to_vec(), width: size, height: size }),
         ..Default::default()
     };
     eframe::run_native(
@@ -40,7 +44,12 @@ pub fn run(cfg_path: PathBuf, autostart: bool) -> Result<()> {
         opts,
         Box::new(move |cc| {
             let tray = tray::spawn(cc.egui_ctx.clone(), blender.clone());
-            Ok(Box::new(App::new(cfg_path, blender, tray)))
+            // eframe always shows the window after painting the first frame, so it can only
+            // be hidden after that. Until then keep it invisible and off the taskbar.
+            let hide = start_hidden && tray && tray::cloak_panel();
+            let mut app = App::new(cfg_path, blender, tray);
+            app.hide_after_first_frame = hide;
+            Ok(Box::new(app))
         }),
     )
     .map_err(|e| anyhow!("UI error: {e}"))
@@ -56,6 +65,8 @@ struct App {
     seen_generation: u64,
     /// Tray icon present: closing the window hides it instead of quitting.
     tray: bool,
+    /// Started with `--tray`: hide the (cloaked) panel once eframe has shown it.
+    hide_after_first_frame: bool,
     /// (device name, label) for the combo boxes.
     displays: Vec<(String, String)>,
     saved: Config,
@@ -78,6 +89,7 @@ impl App {
             preview_tex: None,
             seen_generation: blender.generation(),
             tray,
+            hide_after_first_frame: false,
             blender,
             displays: list_displays(),
             changed_at: None,
@@ -116,6 +128,17 @@ impl eframe::App for App {
         if self.tray && ctx.input(|i| i.viewport().close_requested()) {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             tray::hide_panel();
+        }
+        if self.hide_after_first_frame {
+            if tray::panel_visible() {
+                // eframe has shown the (cloaked) window: hide it, then uncloak it so the
+                // tray can show it normally.
+                self.hide_after_first_frame = false;
+                tray::hide_panel();
+                tray::uncloak_panel();
+            } else {
+                ctx.request_repaint();
+            }
         }
         // Started elsewhere (tray): the old preview texture is stale.
         if self.seen_generation != self.blender.generation() {

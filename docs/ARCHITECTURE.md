@@ -115,6 +115,10 @@ output display is missing. While the display is absent it retries every 2 second
 
 - The release build uses the GUI subsystem (no console). Closing the panel hides it to the **tray
   icon**; the tray menu has Show panel, Start/Stop blending and Quit (the only way to exit).
+- **`--tray`** (used by autostart) starts with the panel hidden. eframe always shows its window
+  after the first frame, so the panel is DWM-cloaked until then and hidden right after.
+- **Icon**: `crates/edgeblend/build.rs` draws it (no image file in the repo), embeds it as the
+  exe's icon resource 1 (Explorer, Start menu, tray) and passes the same art to the window.
 - **Single instance**: a second launch brings the existing panel to the front.
 - **`--watchdog`** runs the app as a child and restarts it after a crash (backoff from 2 s up to
   60 s). It exits when the app is quit normally.

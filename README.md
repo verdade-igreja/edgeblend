@@ -55,9 +55,10 @@ The installer is unsigned, so Windows SmartScreen will warn: click "More info", 
    (see [blend.example.toml](blend.example.toml)).
 
 ```
-edgeblend [config.toml] [--start] [--headless] [--list] [--watchdog]
+edgeblend [config.toml] [--start] [--tray] [--headless] [--list] [--watchdog]
   (no flags)  open the control panel
   --start     open the control panel and start blending immediately
+  --tray      start in the tray with the panel hidden (click the tray icon to open it)
   --headless  blend without UI, using the config file (Ctrl+Alt+Q quits)
   --list      list displays
   --watchdog  restart automatically after a crash (exits when the app is quit normally)
@@ -69,7 +70,9 @@ Global hotkeys: `Ctrl+Alt+T` test pattern, `Ctrl+Alt+C` cursor, `Ctrl+Alt+Q` sto
 
 ## Tray and background behaviour
 
-Closing the panel (X) hides it to the tray icon. Left-click the icon to show the panel; the menu has
+When it starts at logon (autostart) edgeblend runs in the tray with the panel hidden; launched by
+hand (Start menu, desktop icon) the panel opens. Closing the panel (X) hides it to the tray icon and
+blending keeps running. Left-click the icon to show the panel; the menu has
 Show panel, Start/Stop blending, Remote control… and Quit (the only way to exit). A second launch brings the existing
 panel to the front. Fatal errors, panics and watchdog restarts are logged to
 `%APPDATA%\edgeblend\edgeblend.log`.
@@ -99,7 +102,7 @@ plain HTTP: use it on a network you trust. Port 7878 is tried first (the next fr
 ## Autostart
 
 The installer can register a per-user logon Scheduled Task running
-`edgeblend.exe --watchdog --start`. You can also manage it by hand with
+`edgeblend.exe --watchdog --start --tray` (blending starts, the panel stays in the tray). You can also manage it by hand with
 `tools\autostart\install-autostart.ps1 -Apply` / `-Uninstall -Apply`
 (see [tools/autostart/README.md](tools/autostart/README.md)). It is a Scheduled Task and not a
 service because services run in session 0, which has no desktop to capture.

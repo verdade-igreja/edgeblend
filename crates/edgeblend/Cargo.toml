@@ -17,3 +17,6 @@ edgeblend-config = { path = "../edgeblend-config" }
 edgeblend-gpu = { path = "../edgeblend-gpu" }
 edgeblend-engine = { path = "../edgeblend-engine" }
 edgeblend-ui = { path = "../edgeblend-ui" }
+
+[build-dependencies]
+winresource = "0.1"

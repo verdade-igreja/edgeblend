@@ -8,7 +8,7 @@
   -Apply registers the task "edgeblend" and removes an edgeblend.lnk in the
   Startup folder if present. -Uninstall removes the task. No admin rights needed.
 
-  The task runs `edgeblend.exe --watchdog --start` as the current user, interactive
+  The task runs `edgeblend.exe --watchdog --start --tray` as the current user, interactive
   (desktop duplication needs the user's desktop, so this must not be a service).
 
 .PARAMETER ExePath
@@ -52,13 +52,13 @@ if ($Uninstall) {
 if ($Apply -and -not (Test-Path $ExePath)) { throw "Not found: $ExePath (use -ExePath)" }
 
 Write-Host "Task      : $TaskName (user $User, interactive, limited rights)"
-Write-Host "Action    : $ExePath --watchdog --start"
+Write-Host "Action    : $ExePath --watchdog --start --tray"
 Write-Host 'Trigger   : at logon of this user, 15 s delay'
 Write-Host 'Settings  : no time limit, runs on battery, no idle stop, restart 3x every 1 min, ignore new instance'
 if (Test-Path $StartupShortcut) { Write-Host "Would remove Startup shortcut: $StartupShortcut" }
 if (-not $Apply) { return }
 
-$action = New-ScheduledTaskAction -Execute $ExePath -Argument '--watchdog --start' -WorkingDirectory (Split-Path $ExePath)
+$action = New-ScheduledTaskAction -Execute $ExePath -Argument '--watchdog --start --tray' -WorkingDirectory (Split-Path $ExePath)
 $trigger = New-ScheduledTaskTrigger -AtLogOn -User $User
 $trigger.Delay = 'PT15S'
 $principal = New-ScheduledTaskPrincipal -UserId $User -LogonType Interactive -RunLevel Limited

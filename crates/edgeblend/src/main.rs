@@ -14,9 +14,13 @@ use windows::Win32::UI::HiDpi::*;
 use edgeblend_config::Config;
 use edgeblend_gpu::display;
 
-const USAGE: &str = "edgeblend [config.toml] [--start] [--headless] [--list] [--watchdog]
+/// App icon drawn by build.rs: RGBA, 128x128 (WINDOW_ICON_SIZE there).
+const WINDOW_ICON: (&[u8], u32) = (include_bytes!(concat!(env!("OUT_DIR"), "/icon.rgba")), 128);
+
+const USAGE: &str = "edgeblend [config.toml] [--start] [--tray] [--headless] [--list] [--watchdog]
   (no flags)  open the control panel
   --start     open the control panel and start blending immediately
+  --tray      start in the tray with the panel hidden (click the tray icon to open it)
   --headless  blend without UI, using the config file (Ctrl+Alt+Q quits)
   --list      list displays
   --watchdog  restart automatically after a crash (exits when the app is quit normally)
@@ -90,5 +94,5 @@ fn real_main() -> Result<()> {
         return edgeblend_engine::run(&cfg, &status, &AtomicBool::new(false), &preview);
     }
 
-    edgeblend_ui::run(cfg_path, has("--start"))
+    edgeblend_ui::run(cfg_path, has("--start"), has("--tray"), WINDOW_ICON)
 }

@@ -6,7 +6,8 @@ use eframe::egui;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{mpsc, Arc, OnceLock};
 use windows::core::{w, PCWSTR};
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
+use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_CLOAK};
+use windows::Win32::Foundation::{BOOL, HINSTANCE, HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Shell::{
     Shell_NotifyIconW, NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NOTIFYICONDATAW,
@@ -37,9 +38,10 @@ fn panel_hwnd() -> Option<HWND> {
     unsafe { FindWindowW(PCWSTR::null(), PANEL_TITLE).ok() }
 }
 
-/// Show (and restore, if minimized) the panel window. Also used by a second instance.
+/// Show (and restore, if minimized) the panel window. Also used by a second instance, which
+/// has no panel of its own and finds the first instance's by title.
 pub fn show_panel() {
-    let Some(hwnd) = panel_hwnd() else { return };
+    let Some(hwnd) = own_panel_hwnd().or_else(panel_hwnd) else { return };
     unsafe {
         let cmd = if IsIconic(hwnd).as_bool() { SW_RESTORE } else { SW_SHOW };
         let _ = ShowWindow(hwnd, cmd);
@@ -51,10 +53,61 @@ pub fn show_panel() {
 }
 
 pub fn hide_panel() {
-    if let Some(hwnd) = panel_hwnd() {
+    if let Some(hwnd) = own_panel_hwnd() {
         unsafe {
             let _ = ShowWindow(hwnd, SW_HIDE);
         }
+    }
+}
+
+pub fn panel_visible() -> bool {
+    own_panel_hwnd().is_some_and(|hwnd| unsafe { IsWindowVisible(hwnd).as_bool() })
+}
+
+/// Our own panel window (not another process's window that happens to have the title).
+fn own_panel_hwnd() -> Option<HWND> {
+    unsafe extern "system" fn check(hwnd: HWND, found: LPARAM) -> BOOL {
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(hwnd, Some(&mut pid));
+        let mut buf = [0u16; 16];
+        let len = GetWindowTextW(hwnd, &mut buf) as usize;
+        if pid == std::process::id() && buf[..len] == *PANEL_TITLE.as_wide() {
+            *(found.0 as *mut Option<HWND>) = Some(hwnd);
+            return BOOL(0); // stop
+        }
+        BOOL(1)
+    }
+    let mut found: Option<HWND> = None;
+    unsafe {
+        let _ = EnumWindows(Some(check), LPARAM(&mut found as *mut _ as isize));
+    }
+    found
+}
+
+/// DWM-cloak the panel: while cloaked it is not drawn and has no taskbar or Alt+Tab entry,
+/// even when "visible". Used so eframe showing it after the first frame is invisible.
+/// (Window styles can't do this: winit rewrites them when it shows the window.) Returns
+/// false if the window isn't there yet or DWM refused.
+pub fn cloak_panel() -> bool {
+    set_cloak(true)
+}
+
+/// Undo `cloak_panel`. Call after `hide_panel` so nothing flashes.
+pub fn uncloak_panel() {
+    set_cloak(false);
+}
+
+fn set_cloak(on: bool) -> bool {
+    let Some(hwnd) = own_panel_hwnd() else { return false };
+    let value = BOOL::from(on);
+    unsafe {
+        DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_CLOAK,
+            &value as *const BOOL as *const _,
+            std::mem::size_of::<BOOL>() as u32,
+        )
+        .is_ok()
     }
 }
 
@@ -118,8 +171,26 @@ unsafe fn add_icon(hwnd: HWND) -> bool {
     let mut nid = icon_data(hwnd);
     nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
     nid.uCallbackMessage = WM_TRAY;
-    nid.hIcon = LoadIconW(None, IDI_APPLICATION).unwrap_or_default(); // shared stock icon: no destroy
+    nid.hIcon = app_icon();
     Shell_NotifyIconW(NIM_ADD, &nid).as_bool()
+}
+
+/// The exe's icon resource 1 (embedded by the edgeblend build script) at the small-icon size
+/// for the current DPI; the stock icon if it's missing. Loaded once and kept for the process
+/// (re-adding the icon after an explorer restart reuses it).
+unsafe fn app_icon() -> HICON {
+    static ICON: OnceLock<isize> = OnceLock::new();
+    let raw = *ICON.get_or_init(|| {
+        let loaded = GetModuleHandleW(None).ok().and_then(|module| {
+            let (cx, cy) = (GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON));
+            LoadImageW(HINSTANCE::from(module), PCWSTR(1 as _), IMAGE_ICON, cx, cy, LR_DEFAULTCOLOR).ok()
+        });
+        match loaded {
+            Some(h) => h.0 as isize,
+            None => LoadIconW(None, IDI_APPLICATION).unwrap_or_default().0 as isize,
+        }
+    });
+    HICON(raw as _)
 }
 
 unsafe fn remove_icon(hwnd: HWND) {
